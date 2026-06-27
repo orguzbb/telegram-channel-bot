@@ -1,7 +1,13 @@
 const Database = require('better-sqlite3');
 const path = require('path');
+const fs = require('fs');
 
-const DB_PATH = path.join(__dirname, '..', 'database.sqlite');
+// Render.com da /tmp papkaga yozish mumkin
+const DATA_DIR = process.env.RENDER
+    ? '/tmp'
+    : path.join(__dirname, '..');
+
+const DB_PATH = path.join(DATA_DIR, 'database.sqlite');
 
 let db;
 
@@ -17,7 +23,6 @@ function getDb() {
 function initDatabase() {
     const database = getDb();
 
-    // Users jadvali
     database.exec(`
         CREATE TABLE IF NOT EXISTS users (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -28,7 +33,6 @@ function initDatabase() {
         )
     `);
 
-    // Worker bots jadvali
     database.exec(`
         CREATE TABLE IF NOT EXISTS worker_bots (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -40,35 +44,29 @@ function initDatabase() {
         )
     `);
 
-    // Channels jadvali
     database.exec(`
         CREATE TABLE IF NOT EXISTS channels (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             telegram_id INTEGER,
             channel_username TEXT,
             owner_id INTEGER NOT NULL,
-            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-            FOREIGN KEY (owner_id) REFERENCES users(telegram_id)
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP
         )
     `);
 
-    // Bot assignments jadvali - qaysi bot qaysi kanalga qo'shilgan
     database.exec(`
         CREATE TABLE IF NOT EXISTS bot_assignments (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             worker_bot_id INTEGER NOT NULL,
             channel_id INTEGER NOT NULL,
-            assigned_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-            FOREIGN KEY (worker_bot_id) REFERENCES worker_bots(id),
-            FOREIGN KEY (channel_id) REFERENCES channels(id)
+            assigned_at DATETIME DEFAULT CURRENT_TIMESTAMP
         )
     `);
 
-    console.log('📦 All tables created/verified');
+    console.log('📦 Jadvallar tayyor');
 }
 
-// ======== USER FUNCTIONS ========
-
+// ===== USERS =====
 function addUser(telegramId, username, firstName) {
     const database = getDb();
     const stmt = database.prepare(`
@@ -80,139 +78,101 @@ function addUser(telegramId, username, firstName) {
 
 function getUser(telegramId) {
     const database = getDb();
-    const stmt = database.prepare('SELECT * FROM users WHERE telegram_id = ?');
-    return stmt.get(telegramId);
+    return database.prepare('SELECT * FROM users WHERE telegram_id = ?').get(telegramId);
 }
 
 function getAllUsers() {
     const database = getDb();
-    const stmt = database.prepare('SELECT * FROM users ORDER BY created_at DESC');
-    return stmt.all();
+    return database.prepare('SELECT * FROM users ORDER BY created_at DESC').all();
 }
 
 function getUserCount() {
     const database = getDb();
-    const stmt = database.prepare('SELECT COUNT(*) as count FROM users');
-    return stmt.get().count;
+    return database.prepare('SELECT COUNT(*) as count FROM users').get().count;
 }
 
-// ======== WORKER BOT FUNCTIONS ========
-
+// ===== WORKER BOTS =====
 function addWorkerBot(token, username, botId) {
     const database = getDb();
-    const stmt = database.prepare(`
-        INSERT INTO worker_bots (token, username, bot_id)
-        VALUES (?, ?, ?)
-    `);
-    return stmt.run(token, username, botId);
+    return database.prepare(`
+        INSERT INTO worker_bots (token, username, bot_id) VALUES (?, ?, ?)
+    `).run(token, username, botId);
 }
 
 function removeWorkerBot(id) {
     const database = getDb();
-    // Avval assignmentlarni o'chirish
-    const stmtAssign = database.prepare('DELETE FROM bot_assignments WHERE worker_bot_id = ?');
-    stmtAssign.run(id);
-
-    const stmt = database.prepare('DELETE FROM worker_bots WHERE id = ?');
-    return stmt.run(id);
+    database.prepare('DELETE FROM bot_assignments WHERE worker_bot_id = ?').run(id);
+    return database.prepare('DELETE FROM worker_bots WHERE id = ?').run(id);
 }
 
 function getWorkerBot(id) {
     const database = getDb();
-    const stmt = database.prepare('SELECT * FROM worker_bots WHERE id = ?');
-    return stmt.get(id);
+    return database.prepare('SELECT * FROM worker_bots WHERE id = ?').get(id);
 }
 
 function getWorkerBotByToken(token) {
     const database = getDb();
-    const stmt = database.prepare('SELECT * FROM worker_bots WHERE token = ?');
-    return stmt.get(token);
+    return database.prepare('SELECT * FROM worker_bots WHERE token = ?').get(token);
 }
 
 function getAllWorkerBots() {
     const database = getDb();
-    const stmt = database.prepare('SELECT * FROM worker_bots WHERE status = ? ORDER BY added_at DESC');
-    return stmt.all('active');
+    return database.prepare(
+        'SELECT * FROM worker_bots WHERE status = ? ORDER BY added_at DESC'
+    ).all('active');
 }
 
 function getWorkerBotCount() {
     const database = getDb();
-    const stmt = database.prepare('SELECT COUNT(*) as count FROM worker_bots WHERE status = ?');
-    return stmt.get('active').count;
+    return database.prepare(
+        'SELECT COUNT(*) as count FROM worker_bots WHERE status = ?'
+    ).get('active').count;
 }
 
 function getAvailableWorkerBots(limit) {
     const database = getDb();
-    const stmt = database.prepare(`
-        SELECT * FROM worker_bots
-        WHERE status = 'active'
-        ORDER BY added_at ASC
-        LIMIT ?
-    `);
-    return stmt.all(limit);
+    return database.prepare(`
+        SELECT * FROM worker_bots WHERE status = 'active' ORDER BY added_at ASC LIMIT ?
+    `).all(limit);
 }
 
-// ======== CHANNEL FUNCTIONS ========
-
+// ===== CHANNELS =====
 function addChannel(telegramId, channelUsername, ownerId) {
     const database = getDb();
-    const stmt = database.prepare(`
-        INSERT INTO channels (telegram_id, channel_username, owner_id)
-        VALUES (?, ?, ?)
-    `);
-    return stmt.run(telegramId, channelUsername, ownerId);
+    return database.prepare(`
+        INSERT INTO channels (telegram_id, channel_username, owner_id) VALUES (?, ?, ?)
+    `).run(telegramId, channelUsername, ownerId);
 }
 
 function getChannelsByOwner(ownerId) {
     const database = getDb();
-    const stmt = database.prepare('SELECT * FROM channels WHERE owner_id = ?');
-    return stmt.all(ownerId);
+    return database.prepare('SELECT * FROM channels WHERE owner_id = ?').all(ownerId);
 }
 
 function getChannelCount() {
     const database = getDb();
-    const stmt = database.prepare('SELECT COUNT(*) as count FROM channels');
-    return stmt.get().count;
+    return database.prepare('SELECT COUNT(*) as count FROM channels').get().count;
 }
 
-// ======== ASSIGNMENT FUNCTIONS ========
-
+// ===== ASSIGNMENTS =====
 function addBotAssignment(workerBotId, channelId) {
     const database = getDb();
-    const stmt = database.prepare(`
-        INSERT INTO bot_assignments (worker_bot_id, channel_id)
-        VALUES (?, ?)
-    `);
-    return stmt.run(workerBotId, channelId);
+    return database.prepare(`
+        INSERT INTO bot_assignments (worker_bot_id, channel_id) VALUES (?, ?)
+    `).run(workerBotId, channelId);
 }
 
 function getAssignmentCount() {
     const database = getDb();
-    const stmt = database.prepare('SELECT COUNT(*) as count FROM bot_assignments');
-    return stmt.get().count;
+    return database.prepare('SELECT COUNT(*) as count FROM bot_assignments').get().count;
 }
 
 module.exports = {
     initDatabase,
     getDb,
-    // Users
-    addUser,
-    getUser,
-    getAllUsers,
-    getUserCount,
-    // Worker bots
-    addWorkerBot,
-    removeWorkerBot,
-    getWorkerBot,
-    getWorkerBotByToken,
-    getAllWorkerBots,
-    getWorkerBotCount,
-    getAvailableWorkerBots,
-    // Channels
-    addChannel,
-    getChannelsByOwner,
-    getChannelCount,
-    // Assignments
-    addBotAssignment,
-    getAssignmentCount
+    addUser, getUser, getAllUsers, getUserCount,
+    addWorkerBot, removeWorkerBot, getWorkerBot, getWorkerBotByToken,
+    getAllWorkerBots, getWorkerBotCount, getAvailableWorkerBots,
+    addChannel, getChannelsByOwner, getChannelCount,
+    addBotAssignment, getAssignmentCount
 };
