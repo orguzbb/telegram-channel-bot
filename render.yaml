@@ -1,0 +1,13 @@
+services:
+  - type: worker
+    name: telegram-channel-bot
+    runtime: node
+    buildCommand: npm install
+    startCommand: node index.js
+    envVars:
+      - key: BOT_TOKEN
+        sync: false
+      - key: ADMIN_ID
+        value: "1323217434"
+      - key: MAX_BOTS_LIMIT
+        value: "10"
