@@ -6,25 +6,29 @@ const { startServer } = require("./src/server");
 
 async function main() {
   try {
-    // 1. Database
-    initDatabase();
-    console.log("✅ Database tayyor");
+    // 1. Database (async)
+    await initDatabase();
 
-    // 2. Server + Webhook
+    // 2. Server va Webhook
     const PORT = process.env.PORT || 3000;
     const DOMAIN = process.env.WEBHOOK_DOMAIN;
 
     if (DOMAIN) {
-      // Render.com da webhook rejim
+      // Render.com - Webhook rejim
       const webhookPath = `/bot${process.env.BOT_TOKEN}`;
       const webhookUrl = `${DOMAIN}${webhookPath}`;
 
       startServer(bot, PORT, webhookPath);
 
+      // Eski webhook ni o'chirish kerak bo'lishi mumkin
+      await bot.telegram.deleteWebhook();
+      await new Promise((r) => setTimeout(r, 1000));
       await bot.telegram.setWebhook(webhookUrl);
-      console.log(`✅ Webhook o'rnatildi: ${webhookUrl}`);
+
+      console.log(`✅ Webhook: ${webhookUrl}`);
     } else {
-      // Lokal - polling rejim
+      // Lokal - Polling rejim
+      await bot.telegram.deleteWebhook();
       startServer(bot, PORT, null);
       await bot.launch();
       console.log("✅ Bot polling rejimda ishga tushdi");
@@ -33,7 +37,7 @@ async function main() {
     process.once("SIGINT", () => bot.stop("SIGINT"));
     process.once("SIGTERM", () => bot.stop("SIGTERM"));
   } catch (error) {
-    console.error("❌ Xatolik:", error.message);
+    console.error("❌ Ishga tushishda xatolik:", error.message);
     process.exit(1);
   }
 }
